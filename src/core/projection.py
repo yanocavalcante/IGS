@@ -51,9 +51,9 @@ class Projection:
 
     @staticmethod
     def parallel(coord: Coordinate, window) -> Coordinate:
-        x, y, _ = Projection.view_space(coord, window)
+        x, y, z = Projection.view_space(coord, window)
 
-        return Coordinate(float(x), float(y), 0.0)
+        return Coordinate(float(x), float(y), float(-z))
 
     @staticmethod
     def perspective_edge(start: np.ndarray, end: np.ndarray, window) -> list[Coordinate]:
@@ -89,6 +89,6 @@ class Projection:
         return [
             Coordinate(float(center.x + (point[0] - center.x) * d / depth),
                        float(center.y + (point[1] - center.y) * d / depth),
-                       0.0)
+                       float(depth))
             for point, depth in ((start, depth_start), (end, depth_end))
         ]
