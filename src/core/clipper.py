@@ -48,22 +48,30 @@ class Clipper:
                 p = p2
 
             if rc & 0b0001:
-                y = (p2.y - p1.y) * (-1 - p.x) / (p2.x - p1.x) + p.y
+                t = (-1 - p.x) / (p2.x - p1.x)
+                y = (p2.y - p1.y) * t + p.y
+                z = (p2.z - p1.z) * t + p.z
                 x = -1
 
             elif rc & 0b0010:
-                y = (p2.y - p1.y) * (1 - p.x) / (p2.x - p1.x) + p.y
+                t = (1 - p.x) / (p2.x - p1.x)
+                y = (p2.y - p1.y) * t + p.y
+                z = (p2.z - p1.z) * t + p.z
                 x = 1
 
             elif rc & 0b1000:
-                x = p.x + (p2.x - p1.x) * (1 - p.y) / (p2.y - p1.y)
+                t = (1 - p.y) / (p2.y - p1.y)
+                x = p.x + (p2.x - p1.x) * t
+                z = p.z + (p2.z - p1.z) * t
                 y = 1
 
             elif rc & 0b0100:
-                x = p.x + (p2.x - p1.x) * (-1 - p.y) / (p2.y - p1.y)
+                t = (-1 - p.y) / (p2.y - p1.y)
+                x = p.x + (p2.x - p1.x) * t
+                z = p.z + (p2.z - p1.z) * t
                 y = -1
 
-            intersection = Coordinate(x, y)
+            intersection = Coordinate(x, y, z)
 
             if rc == rc1:
                 p1 = intersection
@@ -433,7 +441,7 @@ class Clipper:
         u = (dx * dy1 - dy * dx1) / denominator
 
         if 0 <= t <= 1 and 0 <= u <= 1:
-            return Coordinate(p1.x + t * dx1, p1.y + t * dy1), t, u
+            return Coordinate(p1.x + t * dx1, p1.y + t * dy1, p1.z + t * (p2.z - p1.z)), t, u
         
         return None
 

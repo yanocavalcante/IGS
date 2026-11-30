@@ -17,14 +17,15 @@ class ObjLoader:
     """
 
     @staticmethod
-    def load(path: str) -> tuple[list[Coordinate], list[tuple[int, int]]]:
+    def load(path: str) -> tuple[list[Coordinate], list[tuple[int, int]], list[tuple[int, int, int]]]:
         with open(path, "r", encoding="utf-8") as file:
             return ObjLoader.parse(file.read())
 
     @staticmethod
-    def parse(text: str) -> tuple[list[Coordinate], list[tuple[int, int]]]:
+    def parse(text: str) -> tuple[list[Coordinate], list[tuple[int, int]], list[tuple[int, int, int]]]:
         vertices: list[Coordinate] = []
         edges: list[tuple[int, int]] = []
+        faces: list[tuple[int, int, int]] = []
         seen: set[tuple[int, int]] = set()
 
         def add_edge(a: int, b: int) -> None:
@@ -47,12 +48,17 @@ class ObjLoader:
                     vertices.append(Coordinate(*(float(value) for value in args[:3])))
 
                 elif keyword in ("l", "f"):
-                    if len(args) < 2:
-                        raise ValueError("needs at least two vertex indices")
+                    min_indices = 3 if keyword == "f" else 2
+                    if len(args) < min_indices:
+                        raise ValueError(f"needs at least {min_indices} vertex indices")
                     indices = [ObjLoader.__resolve(arg, len(vertices)) for arg in args]
                     pairs = list(zip(indices, indices[1:]))
                     if keyword == "f":
                         pairs.append((indices[-1], indices[0]))
+                        for i in range(1, len(indices) - 1):
+                            tri = (indices[0], indices[i], indices[i + 1])
+                            if len({tri[0], tri[1], tri[2]}) == 3:
+                                faces.append(tri)
                     for a, b in pairs:
                         add_edge(a, b)
             except ValueError as error:
@@ -64,7 +70,7 @@ class ObjLoader:
         if max(max(edge) for edge in edges) >= len(vertices):
             raise ValueError("an edge references a vertex that is never defined")
 
-        return vertices, edges
+        return vertices, edges, faces
 
     @staticmethod
     def load_bezier_surface(path: str) -> list[Coordinate]:

@@ -62,8 +62,10 @@ class Transformer:
         return [self.__normalize_coordinate(coord) for coord in coords]
 
     def __normalize_coordinate(self, coord):
-        hom_new_coord = np.array([coord.x, coord.y, 1.0]) @ self.__normalization_matrix
-        return Coordinate(float(hom_new_coord[0]), float(hom_new_coord[1]), coord.z)
+        matrix = self.__normalization_matrix
+        x = coord.x * matrix[0, 0] + coord.y * matrix[1, 0] + matrix[2, 0]
+        y = coord.x * matrix[0, 1] + coord.y * matrix[1, 1] + matrix[2, 1]
+        return Coordinate(float(x), float(y), coord.z)
 
     @staticmethod
     def __translation_matrix(dx, dy, dz):
@@ -79,3 +81,5 @@ class Transformer:
     def __apply(obj, matrix):
         obj.coords = [Coordinate(*(float(value) for value in (coord.homogeneous() @ matrix)[:3]))
                       for coord in obj.coords]
+        if hasattr(obj, "recompute_normals"):
+            obj.recompute_normals()

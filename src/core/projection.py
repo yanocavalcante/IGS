@@ -28,15 +28,12 @@ class Projection:
     with the help of an LLM (see AIGen.md).
     """
 
-    # Smallest depth (distance from the COP along the VPN) still projected.
-    # Prevents division by zero / mirrored points for geometry at or behind
-    # the COP. It is NOT a 3D clipping of the view volume: clipping on X and Y
-    # is still done in 2D, after the projection.
-    NEAR = 0.01
+    # Avoid the singularity at the COP; primitives crossing it are omitted.
+    MIN_DEPTH = 0.01
 
     @staticmethod
-    def view_space(coord: Coordinate, window) -> np.ndarray:
-        """Rotates the world so the VPN is aligned with Z. Returns (x, y, z)."""
+    def view_rotation_matrix(window) -> np.ndarray:
+        """Returns the 3x3 rotation matrix aligning world axes with view space."""
         angle_x, angle_y, angle_z = np.deg2rad(window.view_angles)
 
         cosine_x, sine_x = np.cos(angle_x), np.sin(angle_x)
@@ -47,13 +44,64 @@ class Projection:
         rotation_y = np.array([[cosine_y, 0, -sine_y], [0, 1, 0], [sine_y, 0, cosine_y]])
         rotation_z = np.array([[cosine_z, sine_z, 0], [-sine_z, cosine_z, 0], [0, 0, 1]])
 
-        return np.array([coord.x, coord.y, coord.z]) @ rotation_x @ rotation_y @ rotation_z
+        return rotation_x @ rotation_y @ rotation_z
+
+    @staticmethod
+    def view_space(coord: Coordinate, window) -> np.ndarray:
+        """Rotates the world so the VPN is aligned with Z. Returns (x, y, z)."""
+        return np.array([coord.x, coord.y, coord.z]) @ Projection.view_rotation_matrix(window)
+
+    @staticmethod
+    def view_space_all(coords: list[Coordinate], window) -> np.ndarray:
+        """Rotates a sequence of world Coordinates into view space as an (N, 3) array."""
+        pts = np.array([[c.x, c.y, c.z] for c in coords], dtype=float)
+        return pts @ Projection.view_rotation_matrix(window)
+
+    @staticmethod
+    def project_faces(view_verts: np.ndarray, view_normals: np.ndarray,
+                      faces: list[tuple[int, int, int]],
+                      window) -> list[tuple[list[Coordinate], list[np.ndarray]]]:
+        """Projects both sides of each face, preserving its view-space normals."""
+        perspective = window.projection is ProjectionType.PERSPECTIVE
+        center = window.center
+        d = window.cop_distance
+        cop = np.array([center.x, center.y, center.z + d], dtype=float)
+        projected_faces: list[tuple[list[Coordinate], list[np.ndarray]]] = []
+
+        for i0, i1, i2 in faces:
+            v0, v1, v2 = view_verts[i0], view_verts[i1], view_verts[i2]
+            face_normals = (view_normals[i0], view_normals[i1], view_normals[i2])
+
+            if perspective:
+                if any(cop[2] - p[2] < Projection.MIN_DEPTH for p in (v0, v1, v2)):
+                    continue
+                projected_faces.append((
+                    [Projection.__project_perspective_point(p, center, d, cop[2]) for p in (v0, v1, v2)],
+                    list(face_normals),
+                ))
+            else:
+                projected_faces.append((
+                    [Coordinate(float(p[0]), float(p[1]), float(-p[2])) for p in (v0, v1, v2)],
+                    list(face_normals),
+                ))
+
+        return projected_faces
+
+    @staticmethod
+    def __project_perspective_point(point: np.ndarray, center: Coordinate,
+                                    d: float, cop_z: float) -> Coordinate:
+        depth = float(cop_z - point[2])
+        return Coordinate(
+            float(center.x + (point[0] - center.x) * d / depth),
+            float(center.y + (point[1] - center.y) * d / depth),
+            depth,
+        )
 
     @staticmethod
     def parallel(coord: Coordinate, window) -> Coordinate:
-        x, y, _ = Projection.view_space(coord, window)
+        x, y, z = Projection.view_space(coord, window)
 
-        return Coordinate(float(x), float(y), 0.0)
+        return Coordinate(float(x), float(y), float(-z))
 
     @staticmethod
     def perspective_edge(start: np.ndarray, end: np.ndarray, window) -> list[Coordinate]:
@@ -63,9 +111,8 @@ class Projection:
         and the projection plane at z = d, xp = x / (z / d) and yp = y / (z / d).
 
         The result is expressed in the plane's own UV coordinates (around the
-        Window center), so the usual normalization applies. An edge entirely
-        behind the COP yields []; an edge that crosses the COP depth is cut at
-        Projection.NEAR before being projected.
+        Window center), so the usual normalization applies. Edges touching or
+        crossing the COP are omitted to avoid the projection singularity.
         """
         center = window.center
         d = window.cop_distance
@@ -74,21 +121,12 @@ class Projection:
         depth_start = center.z + d - start[2]
         depth_end = center.z + d - end[2]
 
-        if depth_start < Projection.NEAR and depth_end < Projection.NEAR:
+        if depth_start < Projection.MIN_DEPTH or depth_end < Projection.MIN_DEPTH:
             return []
-
-        if depth_start < Projection.NEAR or depth_end < Projection.NEAR:
-            t = (Projection.NEAR - depth_start) / (depth_end - depth_start)
-            cut = start + t * (end - start)
-
-            if depth_start < Projection.NEAR:
-                start, depth_start = cut, Projection.NEAR
-            else:
-                end, depth_end = cut, Projection.NEAR
 
         return [
             Coordinate(float(center.x + (point[0] - center.x) * d / depth),
                        float(center.y + (point[1] - center.y) * d / depth),
-                       0.0)
+                       float(depth))
             for point, depth in ((start, depth_start), (end, depth_end))
         ]
