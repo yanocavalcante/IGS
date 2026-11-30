@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from PyQt6.QtGui import QColor
 from core.coordinate import Coordinate
 from models.obj_type import ObjectType
 
@@ -11,6 +12,7 @@ class GraphicObject(ABC):
         self.__type = type
         self.__coords = coords
         self.__norm_coords = coords
+        self.__color = QColor(255, 0, 0)
 
     @property
     def name(self) -> str:
@@ -39,6 +41,14 @@ class GraphicObject(ABC):
     @norm_coords.setter
     def norm_coords(self, norm_coords):
         self.__norm_coords = norm_coords
+
+    @property
+    def color(self) -> QColor:
+        return self.__color
+
+    @color.setter
+    def color(self, color: QColor) -> None:
+        self.__color = QColor(color)
 
     @abstractmethod
     def draw(self, painter, vp_coords: list[Coordinate]) -> None:

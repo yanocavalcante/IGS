@@ -1,4 +1,5 @@
 from core.coordinate import Coordinate
+from PyQt6.QtGui import QColor
 from models.graphic_obj import GraphicObject
 from models.obj_type import ObjectType
 
@@ -9,8 +10,10 @@ class DisplayFile:
         self.__next_id: int = 1
 
     def add(self, obj_class: type[GraphicObject], obj_type: ObjectType, name: str,
-            coords: list[Coordinate], **kwargs) -> GraphicObject:
+            coords: list[Coordinate], color: QColor | None = None, **kwargs) -> GraphicObject:
         obj = obj_class(name, self.__next_id, obj_type, coords, **kwargs)
+        if color is not None:
+            obj.color = color
         self.__next_id += 1
         self.__objects.append(obj)
 

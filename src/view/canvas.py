@@ -86,7 +86,7 @@ class Canvas(QWidget):
 
     def __draw_object(self, obj, vp_coords: list[Coordinate],
                       clip_rect: tuple[int, int, int, int]) -> None:
-        color = QColor(255, 0, 0)
+        color = obj.color
         if isinstance(obj, Point):
             if vp_coords:
                 p = vp_coords[0]
@@ -97,7 +97,7 @@ class Canvas(QWidget):
             return
         if isinstance(obj, Object3D):
             if obj.visible_faces:
-                base_color = QColor(220, 60, 60)
+                base_color = color
                 ambient = self.__controller.ambient_intensity
                 diffuse = self.__controller.diffuse_intensity
                 specular = self.__controller.specular_intensity

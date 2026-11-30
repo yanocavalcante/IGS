@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QVBoxLayout,
 )
+from PyQt6.QtGui import QColor
 
 from view.dialogs.line_dialog import LineDialog
 from view.dialogs.point_dialog import PointDialog
@@ -28,6 +29,14 @@ _COORD_DIALOGS = {
     "B-Spline Surface": BSplineSurfaceDialog,
 }
 
+_COLORS = {
+    "Red": QColor(220, 60, 60),
+    "Blue": QColor(60, 100, 220),
+    "Green": QColor(50, 150, 70),
+    "Yellow": QColor(230, 180, 40),
+    "Purple": QColor(150, 80, 180),
+}
+
 class CreateObjectDialog(QDialog):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -43,6 +52,10 @@ class CreateObjectDialog(QDialog):
         self.__type = QComboBox()
         self.__type.addItems(list(_COORD_DIALOGS.keys()))
         form.addRow("Type:", self.__type)
+
+        self.__color = QComboBox()
+        self.__color.addItems(list(_COLORS.keys()))
+        form.addRow("Color:", self.__color)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok
@@ -76,6 +89,7 @@ class CreateObjectDialog(QDialog):
             "Name": name,
             "Type": obj_type,
             "Coords": coord_dialog.get_coords(),
+            "Color": _COLORS[self.__color.currentText()],
         }
         if obj_type == "3D Object":
             result["Edges"] = coord_dialog.get_edges()

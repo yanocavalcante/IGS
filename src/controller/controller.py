@@ -59,28 +59,37 @@ class Controller:
         if "Rows" in obj_dict:
             extra["rows"] = obj_dict["Rows"]
             extra["cols"] = obj_dict["Cols"]
-        self.display_file.add(obj_class, obj_type, obj_dict["Name"], obj_dict["Coords"], **extra)
+        self.display_file.add(
+            obj_class, obj_type, obj_dict["Name"], obj_dict["Coords"],
+            color=obj_dict.get("Color"), **extra,
+        )
         self.sgi.refresh_canvas()
 
-    def load_obj(self, path: str, name: str) -> None:
+    def load_obj(self, path: str, name: str, color=None) -> None:
         """[IAGen] Generated with the help of an LLM (see AIGen.md)."""
         coords, edges, faces = ObjLoader.load(path)
-        self.add_object({"Name": name, "Type": "3D Object", "Coords": coords, "Edges": edges, "Faces": faces})
+        self.add_object({"Name": name, "Type": "3D Object", "Coords": coords, "Edges": edges, "Faces": faces, "Color": color})
 
-    def load_bezier_surface(self, path: str, name: str) -> None:
+    def load_bezier_surface(self, path: str, name: str, color=None) -> None:
         coords = ObjLoader.load_bezier_surface(path)
-        self.add_object({"Name": name, "Type": "Bézier Surface", "Coords": coords})
+        self.add_object({"Name": name, "Type": "Bézier Surface", "Coords": coords, "Color": color})
 
-    def load_surface(self, path: str, name: str) -> None:
+    def load_surface(self, path: str, name: str, color=None) -> None:
         """Imports either a Bézier surface or an SGI B-Spline surface OBJ."""
         if ObjLoader.is_bspline_surface(path):
             coords, rows, cols = ObjLoader.load_bspline_surface(path)
             self.add_object({
                 "Name": name, "Type": "B-Spline Surface", "Coords": coords,
-                "Rows": rows, "Cols": cols,
+                "Rows": rows, "Cols": cols, "Color": color,
             })
             return
-        self.load_bezier_surface(path, name)
+        self.load_bezier_surface(path, name, color)
+
+    def set_object_color(self, obj_id: int, color) -> None:
+        obj = self.display_file.get_by_id(obj_id)
+        if obj is not None:
+            obj.color = color
+            self.sgi.refresh_canvas()
 
     def remove_object(self, obj_id: int) -> None:
         self.display_file.remove(obj_id)

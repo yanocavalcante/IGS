@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import (
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QListWidget,
     QMainWindow,
@@ -18,7 +19,7 @@ from PyQt6.QtWidgets import (
 
 from core.projection import ProjectionType
 from view.canvas import Canvas
-from view.dialogs.create_object_dialog import CreateObjectDialog
+from view.dialogs.create_object_dialog import CreateObjectDialog, _COLORS
 from view.dialogs.transform_object_dialog import TransformObjectDialog
 
 PAN_STEP = 20        
@@ -113,7 +114,8 @@ class SGIInterface(QMainWindow):
         self.__add_button(objects_layout, "Transform", self.__transform, 0, 1)
         self.__add_button(objects_layout, "Load .obj", self.__load_obj, 1, 0)
         self.__add_button(objects_layout, "Load surface .obj", self.__load_surface, 1, 1)
-        self.__add_button(objects_layout, "Delete", self.__delete_object, 2, 0, 2)
+        self.__add_button(objects_layout, "Color", self.__change_color, 2, 0)
+        self.__add_button(objects_layout, "Delete", self.__delete_object, 2, 1)
 
         menu_layout.addLayout(objects_layout)
 
@@ -242,8 +244,12 @@ class SGIInterface(QMainWindow):
         if not path:
             return
 
+        color = self.__choose_color()
+        if color is None:
+            return
+
         try:
-            self.__controller.load_obj(path, Path(path).stem)
+            self.__controller.load_obj(path, Path(path).stem, color)
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "IGS", f"Could not load '{Path(path).name}':\n{error}")
 
@@ -255,10 +261,31 @@ class SGIInterface(QMainWindow):
         if not path:
             return
 
+        color = self.__choose_color()
+        if color is None:
+            return
+
         try:
-            self.__controller.load_surface(path, Path(path).stem)
+            self.__controller.load_surface(path, Path(path).stem, color)
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "IGS", f"Could not load '{Path(path).name}':\n{error}")
+
+    def __choose_color(self, current=None):
+        names = list(_COLORS)
+        index = next((i for i, name in enumerate(names) if _COLORS[name] == current), 0)
+        name, accepted = QInputDialog.getItem(self, "Object color", "Color:", names, index, False)
+        return _COLORS[name] if accepted else None
+
+    def __change_color(self) -> None:
+        current = self.object_list.currentItem()
+        if not current:
+            QMessageBox.warning(self, "IGS", "Please select an object to change its color!")
+            return
+        obj_id = int(current.text().split(" - ", 1)[0])
+        obj = self.__controller.display_file.get_by_id(obj_id)
+        color = self.__choose_color(obj.color)
+        if color is not None:
+            self.__controller.set_object_color(obj_id, color)
 
     def __transform(self) -> None:
         current_obj = self.object_list.currentItem()
