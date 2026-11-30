@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -9,6 +10,7 @@ from PyQt6.QtWidgets import (
     QListWidget,
     QMainWindow,
     QPushButton,
+    QSlider,
     QVBoxLayout,
     QWidget,
     QMessageBox
@@ -84,7 +86,26 @@ class SGIInterface(QMainWindow):
         self.cop_farther_button = self.__add_button(projection_layout, "COP + (tele)", self.__cop_farther, 1, 1)
         self.cop_label = QLabel()
         projection_layout.addWidget(self.cop_label, 2, 0, 1, 2)
+        self.render_mode_button = self.__add_button(
+            projection_layout, "", self.__toggle_solid_3d, 3, 0, 2
+        )
         menu_layout.addLayout(projection_layout)
+
+        menu_layout.addWidget(QLabel("Phong Lighting"))
+        lighting_layout = QGridLayout()
+        self.ambient_slider, self.ambient_value_label = self.__add_light_slider(
+            lighting_layout, "Ambient:", self.__controller.ambient_intensity, 0
+        )
+        self.diffuse_slider, self.diffuse_value_label = self.__add_light_slider(
+            lighting_layout, "Diffuse:", self.__controller.diffuse_intensity, 1
+        )
+        self.specular_slider, self.specular_value_label = self.__add_light_slider(
+            lighting_layout, "Specular:", self.__controller.specular_intensity, 2
+        )
+        self.light_mode_button = self.__add_button(
+            lighting_layout, "Light: Headlamp", self.__toggle_world_light, 3, 0, 3
+        )
+        menu_layout.addLayout(lighting_layout)
 
         menu_layout.addWidget(QLabel("Objects"))
         objects_layout = QGridLayout()
@@ -92,6 +113,7 @@ class SGIInterface(QMainWindow):
         self.__add_button(objects_layout, "Transform", self.__transform, 0, 1)
         self.__add_button(objects_layout, "Load .obj", self.__load_obj, 1, 0)
         self.__add_button(objects_layout, "Load surface .obj", self.__load_surface, 1, 1)
+        self.__add_button(objects_layout, "Delete", self.__delete_object, 2, 0, 2)
 
         menu_layout.addLayout(objects_layout)
 
@@ -107,6 +129,27 @@ class SGIInterface(QMainWindow):
         layout.addWidget(button, row, column, 1, column_span)
 
         return button
+
+    def __add_light_slider(self, layout: QGridLayout, label: str, initial: float,
+                           row: int) -> tuple[QSlider, QLabel]:
+        layout.addWidget(QLabel(label), row, 0)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(0, 100)
+        slider.setValue(round(initial * 100))
+        slider.valueChanged.connect(self.__lighting_changed)
+        layout.addWidget(slider, row, 1)
+        value_label = QLabel(f"{initial:.2f}")
+        layout.addWidget(value_label, row, 2)
+        return slider, value_label
+
+    def __lighting_changed(self) -> None:
+        ambient = self.ambient_slider.value() / 100.0
+        diffuse = self.diffuse_slider.value() / 100.0
+        specular = self.specular_slider.value() / 100.0
+        self.ambient_value_label.setText(f"{ambient:.2f}")
+        self.diffuse_value_label.setText(f"{diffuse:.2f}")
+        self.specular_value_label.setText(f"{specular:.2f}")
+        self.__controller.set_lighting(ambient, diffuse, specular)
 
     def __zoom_in(self) -> None:
         self.__controller.zoom(ZOOM_IN_FACTOR)
@@ -147,6 +190,12 @@ class SGIInterface(QMainWindow):
     def __toggle_projection(self) -> None:
         self.__controller.toggle_projection()
 
+    def __toggle_solid_3d(self) -> None:
+        self.__controller.toggle_solid_3d()
+
+    def __toggle_world_light(self) -> None:
+        self.__controller.toggle_world_light()
+
     def __cop_closer(self) -> None:
         self.__controller.move_cop(COP_CLOSER_FACTOR)
 
@@ -159,6 +208,14 @@ class SGIInterface(QMainWindow):
         perspective = window.projection is ProjectionType.PERSPECTIVE
 
         self.projection_button.setText("Projection: Perspective" if perspective else "Projection: Parallel")
+        phong_active = self.__controller.solid_3d
+        self.render_mode_button.setText("Render: Phong (Z-Buffer)" if phong_active else "Render: Wireframe")
+        self.ambient_slider.setEnabled(phong_active)
+        self.diffuse_slider.setEnabled(phong_active)
+        self.specular_slider.setEnabled(phong_active)
+        world = self.__controller.world_light
+        self.light_mode_button.setText("Light: World (top)" if world else "Light: Headlamp")
+        self.light_mode_button.setEnabled(phong_active)
         self.cop_closer_button.setEnabled(perspective)
         self.cop_farther_button.setEnabled(perspective)
 
@@ -213,6 +270,15 @@ class SGIInterface(QMainWindow):
         transformation_dict = dialog.get_object_transformation_dict()
         if transformation_dict is not None:
             self.__controller.transform_object(transformation_dict)
+
+    def __delete_object(self) -> None:
+        current_obj = self.object_list.currentItem()
+        if not current_obj:
+            QMessageBox.warning(self, "IGS", "Please select an object to delete!")
+            return
+
+        obj_id = int(current_obj.text().split(" - ", 1)[0])
+        self.__controller.remove_object(obj_id)
 
     def refresh_canvas(self) -> None:
         self.canvas.update()
