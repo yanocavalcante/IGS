@@ -1,14 +1,25 @@
-# Interactive Graphic System
+# Interactive Graphic System (IGS)
 
-Sistem Gráfico Interativo para Computação Gráfica baseado em `Python` e `PyQt`.
+Sistema Gráfico Interativo estendido, desenvolvido a partir de linguagem **Python**, **PyQt6** e **NumPy** para criar, transformar e visualizar objetos gráficos em uma interface *desktop*.
 
-## Componentes
+Para objetos tridimensionais com faces, o sistema oferece sombreamento com base no Modelo de Iluminação de Phong por pixel e usa um *Z-buffer* para tratar a profundidade. A interface permite ajustar as componentes ambiente, difusa e especular da iluminação e alternar entre luz vinculada à câmera ou ao mundo (teto ou *Headlamp*).
 
-Os principais componentes do sistema são: `Viewport`, `Window` e `Display File`.
+## Funcionalidades
 
-## Objetos
+- Criação de pontos, linhas, *wireframes*, curvas Bézier e B-Spline, objetos 3D e superfícies Bézier e B-Spline.
+- Transformações de translação, escala e rotação, além de navegação, zoom e rotação da câmera.
+- Projeções paralela e em perspectiva, com ajuste do centro de projeção (COP).
+- Recorte de primitivas na *window* e visualização por *wireframe* ou superfícies preenchidas com iluminação Phong.
+- Importação de modelos Wavefront `.obj` e de superfícies descritas em `.obj`, com escolha de cor para objetos criados ou carregados.
 
-O sistema permite a criação de uma grande variedade de objetos gráficos, incluindo: Pontos, Linhas e Polígonos.
+Os exemplos de modelos para importação estão em [`assets/models/`](assets/models/).
+
+## Estrutura
+
+- `src/`: código-fonte da aplicação.
+- `assets/models/`: modelos e superfícies de exemplo em `.obj`.
+- `assets/docs/`: materiais de apoio.
+- `AIGen.md`: registro do uso de IA generativa no trabalho.
 
 ## Execução
 
