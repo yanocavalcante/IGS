@@ -34,6 +34,11 @@ _TYPE_MAP: dict[str, tuple[type[GraphicObject], ObjectType]] = {
 class Controller:
     def __init__(self) -> None:
         self.display_file = DisplayFile()
+        self.solid_3d = True
+        self.world_light = False
+        self.ambient_intensity = 0.2
+        self.diffuse_intensity = 0.7
+        self.specular_intensity = 0.5
         self.__create_window()
         self.viewport = Viewport(0, 0, 600, 400)
         self.sgi = SGIInterface(self)
@@ -49,6 +54,8 @@ class Controller:
         extra = {}
         if "Edges" in obj_dict:
             extra["edges"] = obj_dict["Edges"]
+        if "Faces" in obj_dict:
+            extra["faces"] = obj_dict["Faces"]
         if "Rows" in obj_dict:
             extra["rows"] = obj_dict["Rows"]
             extra["cols"] = obj_dict["Cols"]
@@ -57,8 +64,8 @@ class Controller:
 
     def load_obj(self, path: str, name: str) -> None:
         """[IAGen] Generated with the help of an LLM (see AIGen.md)."""
-        coords, edges = ObjLoader.load(path)
-        self.add_object({"Name": name, "Type": "3D Object", "Coords": coords, "Edges": edges})
+        coords, edges, faces = ObjLoader.load(path)
+        self.add_object({"Name": name, "Type": "3D Object", "Coords": coords, "Edges": edges, "Faces": faces})
 
     def load_bezier_surface(self, path: str, name: str) -> None:
         coords = ObjLoader.load_bezier_surface(path)
@@ -125,6 +132,20 @@ class Controller:
         self.window.toggle_projection()
         self.sgi.refresh_canvas()
 
+    def toggle_solid_3d(self) -> None:
+        self.solid_3d = not self.solid_3d
+        self.sgi.refresh_canvas()
+
+    def toggle_world_light(self) -> None:
+        self.world_light = not self.world_light
+        self.sgi.refresh_canvas()
+
+    def set_lighting(self, ambient: float, diffuse: float, specular: float) -> None:
+        self.ambient_intensity = ambient
+        self.diffuse_intensity = diffuse
+        self.specular_intensity = specular
+        self.sgi.refresh_canvas()
+
     def move_cop(self, factor: float) -> None:
         self.window.move_cop(factor)
         self.sgi.refresh_canvas()
@@ -137,6 +158,24 @@ class Controller:
                 continue
 
             obj.visible_edges = []
+            if isinstance(obj, Object3D):
+                obj.visible_faces = []
+                if self.solid_3d and obj.faces:
+                    view_rot = Projection.view_rotation_matrix(self.window)
+                    view_verts = Projection.view_space_all(obj.coords, self.window)
+                    view_normals = obj.vertex_normals @ view_rot
+                    for face, normals in Projection.project_faces(view_verts, view_normals, obj.faces, self.window):
+                        normalized_face = self.transformer.normalize_coords(face)
+                        if self.__outside_window(normalized_face):
+                            continue
+                        obj.visible_faces.append((
+                            self.viewport.transform_all(normalized_face, self.window),
+                            normals,
+                        ))
+                    if obj.visible_faces:
+                        drawable_objects.append((obj, []))
+                    continue
+
             for edge in self.__project_edges(obj):
                 normalized_edge = self.transformer.normalize_coords(edge)
                 clipped_edge = self.clipper.cohen_sutherland(normalized_edge)
@@ -146,6 +185,15 @@ class Controller:
                 drawable_objects.append((obj, []))
 
         return drawable_objects
+
+    @staticmethod
+    def __outside_window(coords: list[Coordinate]) -> bool:
+        return (
+            all(p.x < -1.0 for p in coords)
+            or all(p.x > 1.0 for p in coords)
+            or all(p.y < -1.0 for p in coords)
+            or all(p.y > 1.0 for p in coords)
+        )
 
     def __project_edges(self, obj: Object3D | BezierSurface | BSplineSurface) -> list[list[Coordinate]]:
         """
@@ -165,16 +213,20 @@ class Controller:
             return [[Projection.parallel(start, self.window), Projection.parallel(end, self.window)]
                     for start, end in world_edges]
 
+        view = Projection.view_space_all(obj.coords, self.window)
         if self.window.projection is ProjectionType.PERSPECTIVE:
-            view = [Projection.view_space(coord, self.window) for coord in obj.coords]
             edges = (Projection.perspective_edge(view[start], view[end], self.window)
                      for start, end in obj.edges)
 
             return [edge for edge in edges if edge]
 
-        projected = [Projection.parallel(coord, self.window) for coord in obj.coords]
-
-        return [[projected[start], projected[end]] for start, end in obj.edges]
+        return [
+            [
+                Coordinate(float(view[start, 0]), float(view[start, 1]), float(-view[start, 2])),
+                Coordinate(float(view[end, 0]), float(view[end, 1]), float(-view[end, 2])),
+            ]
+            for start, end in obj.edges
+        ]
 
     def __clip_curve(self, coords: list[Coordinate]) -> list[list[Coordinate]]:
         """Clips a curve (polyline) segment by segment.
@@ -212,7 +264,15 @@ class Controller:
         cube_edges = [(0, 1), (1, 2), (2, 3), (3, 0),
                       (4, 5), (5, 6), (6, 7), (7, 4),
                       (0, 4), (1, 5), (2, 6), (3, 7)]
-        self.add_object({"Name": "Cube", "Type": "3D Object", "Coords": cube, "Edges": cube_edges})
+        cube_faces = [
+            (0, 3, 2), (0, 2, 1),
+            (4, 5, 6), (4, 6, 7),
+            (0, 1, 5), (0, 5, 4),
+            (3, 7, 6), (3, 6, 2),
+            (0, 4, 7), (0, 7, 3),
+            (1, 2, 6), (1, 6, 5),
+        ]
+        self.add_object({"Name": "Cube", "Type": "3D Object", "Coords": cube, "Edges": cube_edges, "Faces": cube_faces})
 
         pyramid = [
             Coordinate(60, -100, -60), Coordinate(180, -100, -60),
@@ -221,4 +281,11 @@ class Controller:
         ]
         pyramid_edges = [(0, 1), (1, 2), (2, 3), (3, 0),
                          (0, 4), (1, 4), (2, 4), (3, 4)]
-        self.add_object({"Name": "Pyramid", "Type": "3D Object", "Coords": pyramid, "Edges": pyramid_edges})
+        pyramid_faces = [
+            (0, 3, 2), (0, 2, 1),
+            (0, 1, 4),
+            (1, 2, 4),
+            (2, 3, 4),
+            (3, 0, 4),
+        ]
+        self.add_object({"Name": "Pyramid", "Type": "3D Object", "Coords": pyramid, "Edges": pyramid_edges, "Faces": pyramid_faces})
