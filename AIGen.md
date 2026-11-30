@@ -38,12 +38,24 @@ Os métodos `toggle_projection()`, `move_cop()`, `load_obj()` e `__project_edges
 
 Os botões de projeção/COP e de carga de `.obj`, `__toggle_projection()`, `__cop_closer()`, `__cop_farther()`, `refresh_projection_controls()` e `__load_obj()` foram criados com o auxílio de Inteligência Artificial.
 
+### ./src/view/canvas.py
+
+O método `draw_orientation_reference()`, que desenha a referência dos eixos do mundo de acordo com a orientação atual da câmera, foi criado com o auxílio de Inteligência Artificial.
+
+## Pixel Shading
+
+- **Finalidade do uso:** auxílio na adaptação dos materiais vistos em sala para a implementação prática dos algoritmos de rasterização (sob *FrameBuffer*) e cálculo de normais das faces dos sólidos tridimensionais.
+- **Grande Modelo de Linguagem utilizado:** Claude Sonnet 5.5 (Anthropic).
+- **URL:** <https://claude.ai>
+- **Normais de faces e vértices:** em `Object3D.recompute_normals()`, o cálculo usa produtos vetoriais para obter as normais unitárias das faces triangulares e combina as normais das faces adjacentes para obter as normais dos vértices, usadas no sombreamento.
+- **Framebuffer:** em `FrameBuffer`, o auxílio abrangeu detalhes da rasterização e do sombreamento Phong por *pixel*, incluindo a interpolação de normais nas linhas de varredura.
+
 ## Projeção em Perspectiva (INE5420 - Aula 6)
 
 - **Finalidade do uso:** gerar um conjunto de funções e classes (projeção em perspectiva com Clipping 2D, controle do centro de projeção e carga de modelos `.obj`).
 - **Grande Modelo de Linguagem utilizado:** Claude Sonnet 5.5 (Anthropic).
-- **URL:** https://claude.ai
-- **Prompt:** "Implemente projeção em perspectiva (vista em aula e no material) realizando Clipping 2D. Objetivos: compreender a transformação de perspectiva; compreender o uso de um centro de projeção virtual, atrás do Plano de Projeção. Requisitos: tomar uma cena composta por pelo menos 2 objetos 3D na forma de modelos de arame armazenados no Display File e mostrá-los em perspectiva; variar a posição do centro de projeção, permitindo distorções tipo \"grande angular\" e \"teleobjetiva\"; carregar pelo menos um modelo de arame de paralelepípedo em formato .obj de um arquivo para mostrar em perspectiva."
+- **URL:** <https://claude.ai>
+- **Prompt:** "Destrinche a implementação da projeção em perspectiva com base nos documentos anexados. Objetivos: compreender a transformação de perspectiva; compreender o uso de um centro de projeção virtual, atrás do Plano de Projeção. Requisitos: tomar uma cena composta por pelo menos 2 objetos 3D na forma de modelos de arame armazenados no Display File e mostrá-los em perspectiva; variar a posição do centro de projeção, permitindo distorções tipo \"grande angular\" e \"teleobjetiva\"; carregar pelo menos um modelo de arame de paralelepípedo em formato .obj de um arquivo para mostrar em perspectiva."
 - **Dicionário de dados (`Projection.perspective_edge(start, end, window)`):** `start` e `end` são as extremidades da aresta no espaço da câmera (saída de `view_space()`, `numpy` com x, y, z); `window` fornece o centro da Window (VRP/CW, no plano de projeção) e `cop_distance` (d, distância do COP ao plano, medida sobre o VPN). Retorna 2 `Coordinate` no plano UV ou `[]` se a aresta estiver inteira atrás do COP.
 
 ### Casos de teste
