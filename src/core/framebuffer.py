@@ -117,10 +117,12 @@ class FrameBuffer:
         if len(points) < 3:
             return
 
+        # Edge intersections carry depth and normals interpolated along each edge.
         min_x, min_y, max_x, max_y = self.__bounds(clip_rect)
         scanlines = self.__collect_scanlines(points, normals, min_y, max_y)
         z_horizontal_increment = self.__horizontal_z_increment(points)
 
+        # Unit light and view vectors make dot products depend only on direction.
         lx, ly, lz = light_dir
         l_len = (lx * lx + ly * ly + lz * lz) ** 0.5
         if l_len > 1e-12:
@@ -132,6 +134,7 @@ class FrameBuffer:
         base_r, base_g, base_b = base_color.red(), base_color.green(), base_color.blue()
 
         for screen_y, intersections in scanlines.items():
+            # Sorted intersection pairs delimit the interior spans of this row.
             intersections.sort(key=lambda intersection: intersection[0])
             z_row = self.__zbuffer[screen_y]
             color_row = self.__color_buffer[screen_y]
@@ -144,10 +147,12 @@ class FrameBuffer:
                     continue
 
                 span_dx = right_x - left_x
+                # Shift depth from the exact edge to the first pixel after clipping.
                 z_start = left_z - (left_x - start_x) * z_horizontal_increment
                 count = end_x - start_x + 1
 
                 if count > 4:
+                    # Process longer spans in NumPy, shading only pixels that pass the Z test.
                     offsets = np.arange(count, dtype=float)
                     zs = z_start + offsets * z_horizontal_increment
                     z_slice = z_row[start_x:end_x + 1]
@@ -163,12 +168,14 @@ class FrameBuffer:
                     nx = left_nx + ts * (right_nx - left_nx)
                     ny = left_ny + ts * (right_ny - left_ny)
                     nz = left_nz + ts * (right_nz - left_nz)
+                    # Interpolated normals must be normalized again before lighting.
                     inv_len = 1.0 / np.sqrt(np.maximum(nx * nx + ny * ny + nz * nz, 1e-18))
                     nx *= inv_len
                     ny *= inv_len
                     nz *= inv_len
 
                     ndotl = np.maximum(0.0, nx * lx + ny * ly + nz * lz)
+                    # Phong uses R = 2(N·L)N - L; shininess controls the highlight width.
                     rdotv = np.maximum(
                         0.0,
                         (2.0 * ndotl * nx - lx) * vx
@@ -178,6 +185,7 @@ class FrameBuffer:
                     spec = np.where(ndotl > 0.0, rdotv ** shininess, 0.0) * specular
                     diff = ambient + diffuse * ndotl
 
+                    # Ambient and diffuse tint the base color; specular adds white in BGRA order.
                     vis_colors = np.empty((int(mask.sum()), 4), dtype=np.uint8)
                     vis_colors[:, 0] = np.clip(base_b * diff + 255.0 * spec, 0.0, 255.0)
                     vis_colors[:, 1] = np.clip(base_g * diff + 255.0 * spec, 0.0, 255.0)
@@ -185,6 +193,7 @@ class FrameBuffer:
                     vis_colors[:, 3] = 255
                     color_row[start_x:end_x + 1][mask] = vis_colors
                 else:
+                    # Short spans use the same lighting per pixel, avoiding array setup overhead.
                     z = z_start
                     for x in range(start_x, end_x + 1):
                         if z <= z_row[x]:
