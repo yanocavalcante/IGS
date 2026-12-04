@@ -8,11 +8,6 @@ from core.projection import Projection, ProjectionType
 from models.display_file import DisplayFile
 from models.graphic_obj import GraphicObject
 from models.obj_type import ObjectType
-from models.point import Point
-from models.line import Line
-from models.wireframe import Wireframe
-from models.bezier_curve import BezierCurve
-from models.bspline_curve import BSplineCurve
 from models.object_3d import Object3D
 from models.bezier_surface import BezierSurface
 from models.bspline_surface import BSplineSurface
@@ -20,11 +15,6 @@ from view.interface import SGIInterface
 
 
 _TYPE_MAP: dict[str, tuple[type[GraphicObject], ObjectType]] = {
-    "Point": (Point, ObjectType.POINT),
-    "Line": (Line, ObjectType.LINE),
-    "Wireframe": (Wireframe, ObjectType.WIREFRAME),
-    "Curve": (BezierCurve, ObjectType.CURVE),
-    "B-Spline": (BSplineCurve, ObjectType.BSPLINE),
     "3D Object": (Object3D, ObjectType.OBJECT_3D),
     "Bézier Surface": (BezierSurface, ObjectType.BEZIER_SURFACE),
     "B-Spline Surface": (BSplineSurface, ObjectType.BSPLINE_SURFACE),
@@ -101,11 +91,11 @@ class Controller:
 
         match transformation_dict["operation"]:
             case("translation"):
-                self.transformer.translate(obj, transformation_dict["dx"], transformation_dict["dy"], transformation_dict.get("dz", 0.0))
+                self.transformer.translate(obj, transformation_dict["dx"], transformation_dict["dy"], transformation_dict["dz"])
             case("rotation"):
-                self.transformer.rotate(obj, transformation_dict["angle"], transformation_dict["center"], transformation_dict.get("axis", "z"))
+                self.transformer.rotate(obj, transformation_dict["angle"], transformation_dict["center"], transformation_dict["axis"])
             case("scaling"):
-                self.transformer.scale(obj, transformation_dict["sx"], transformation_dict["sy"], transformation_dict.get("sz", 1.0))
+                self.transformer.scale(obj, transformation_dict["sx"], transformation_dict["sy"], transformation_dict["sz"])
         self.transformer.update_normalization_matrix(self.window)
         self.sgi.refresh_canvas()
 
@@ -159,13 +149,10 @@ class Controller:
         self.window.move_cop(factor)
         self.sgi.refresh_canvas()
 
-    def get_drawable_objects(self) -> list[tuple[GraphicObject, list[Coordinate]]]:
+    def get_drawable_objects(self) -> list[GraphicObject]:
         drawable_objects = []
 
         for obj in self.display_file.objects:
-            if not isinstance(obj, (Object3D, BezierSurface, BSplineSurface)):
-                continue
-
             obj.visible_edges = []
             if isinstance(obj, Object3D):
                 obj.visible_faces = []
@@ -182,7 +169,7 @@ class Controller:
                             normals,
                         ))
                     if obj.visible_faces:
-                        drawable_objects.append((obj, []))
+                        drawable_objects.append(obj)
                     continue
 
             for edge in self.__project_edges(obj):
@@ -191,7 +178,7 @@ class Controller:
                 if clipped_edge:
                     obj.visible_edges.append(self.viewport.transform_all(clipped_edge, self.window))
             if obj.visible_edges:
-                drawable_objects.append((obj, []))
+                drawable_objects.append(obj)
 
         return drawable_objects
 
@@ -236,26 +223,6 @@ class Controller:
             ]
             for start, end in obj.edges
         ]
-
-    def __clip_curve(self, coords: list[Coordinate]) -> list[list[Coordinate]]:
-        """Clips a curve (polyline) segment by segment.
-
-        Returns one polyline per visible stretch, so a curve leaving and
-        re-entering the window is not joined by a spurious straight line.
-        """
-        runs: list[list[Coordinate]] = []
-
-        for p1, p2 in zip(coords, coords[1:]):
-            piece = self.clipper.cohen_sutherland([p1, p2])
-            if not piece:
-                continue
-
-            if runs and runs[-1][-1] == piece[0]:
-                runs[-1].append(piece[1])
-            else:
-                runs.append(list(piece))
-
-        return runs
 
     def __create_window(self):
         self.window = Window([
