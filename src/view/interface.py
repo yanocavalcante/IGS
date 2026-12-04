@@ -34,7 +34,6 @@ class SGIInterface(QMainWindow):
     def __init__(self, controller) -> None:
         super().__init__()
         self.__controller = controller
-        self.__pending_transformation: dict | None = None
         self.setWindowTitle("Interactive Graphic System")
         self.setGeometry(100, 100, 1024, 768)
 

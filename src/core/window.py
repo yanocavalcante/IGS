@@ -105,24 +105,6 @@ class Window:
         return self.theta_x, self.theta_y, self.__theta_z
 
     @property
-    def vup(self):
-        theta_y = self.theta_y * (np.pi/180)
-
-        return np.array([
-            np.sin(theta_y),
-             np.cos(theta_y)
-        ])
-
-    @property
-    def vright(self):
-        theta_y = self.theta_y * (np.pi/180)
-
-        return np.array([
-            np.cos(theta_y),
-              -np.sin(theta_y)
-        ])
-
-    @property
     def projection(self) -> ProjectionType:
         return self.__projection
 

@@ -28,10 +28,6 @@ class BSplineSurface(GraphicObject):
         self.cols = cols
         self.__visible_edges: list[list[Coordinate]] = []
 
-    @property
-    def patch_count(self) -> int:
-        return (self.rows - 3) * (self.cols - 3)
-
     def _patch_matrices(self, row: int, col: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         patch = [[self.coords[(row + i) * self.cols + col + j] for j in range(4)] for i in range(4)]
         return tuple(np.array([[getattr(point, axis) for point in line] for line in patch], dtype=float)
@@ -98,10 +94,6 @@ class BSplineSurface(GraphicObject):
                                 Coordinate(curves[0][line][point + 1], curves[1][line][point + 1], curves[2][line][point + 1]),
                             ))
         return edges
-
-    def draw(self, painter, vp_coords: list[Coordinate]) -> None:
-        for p1, p2 in self.visible_edges:
-            painter.drawLine(round(p1.x), round(p1.y), round(p2.x), round(p2.y))
 
     @property
     def visible_edges(self) -> list[list[Coordinate]]:

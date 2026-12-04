@@ -3,22 +3,13 @@ from .coordinate import Coordinate
 
 class Transformer:
     def __init__(self, window):
-        self.__normalization_matrix = self.update_normalization_matrix(window)
-
-    @property
-    def normalization_matrix(self):
-        return self.__normalization_matrix
-
-    @normalization_matrix.setter
-    def normalization_matrix(self, value):
-        self.__normalization_matrix = value
+        self.update_normalization_matrix(window)
 
     def update_normalization_matrix(self, window):
         translation_norm_matrix = np.array([[1, 0, 0], [0, 1, 0], [-window.center.x, -window.center.y, 1]])
         scaling_norm_matrix = np.array([[2/window.width, 0, 0], [0, 2/window.height, 0], [0, 0, 1]])
 
         self.__normalization_matrix = translation_norm_matrix @ scaling_norm_matrix
-        return self.__normalization_matrix
 
     def translate(self, obj, dx, dy, dz=0.0):
         matrix = np.array([[1, 0, 0, 0], [0, 1, 0, 0],
@@ -52,11 +43,6 @@ class Transformer:
                   @ np.diag([sx, sy, sz, 1.0])
                   @ self.__translation_matrix(cx, cy, cz))
         self.__apply(obj, matrix)
-
-    def normalize(self, obj):
-        new_coords = self.normalize_coords(obj.coords)
-        obj.norm_coords = new_coords
-        return new_coords
 
     def normalize_coords(self, coords):
         return [self.__normalize_coordinate(coord) for coord in coords]

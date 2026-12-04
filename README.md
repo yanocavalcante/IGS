@@ -8,7 +8,7 @@ Para objetos tridimensionais com faces, o sistema oferece sombreamento com base 
 
 ## Funcionalidades
 
-- Criação de pontos, linhas, *wireframes*, curvas Bézier e B-Spline, objetos 3D e superfícies Bézier e B-Spline.
+- Criação de objetos 3D e superfícies Bézier e B-Spline.
 - Transformações de translação, escala e rotação, além de navegação, zoom e rotação da câmera.
 - Projeções paralela e em perspectiva, com ajuste do centro de projeção (COP).
 - Recorte de primitivas na *window* e visualização por *wireframe* ou superfícies preenchidas com iluminação Phong.

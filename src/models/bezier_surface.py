@@ -29,10 +29,6 @@ class BezierSurface(GraphicObject):
         ]
 
     @property
-    def patch_count(self) -> int:
-        return len(self.coords) // 16
-
-    @property
     def geometry_matrices(self) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         """Returns the Gx, Gy and Gz 4x4 geometry matrices for each patch."""
         return [tuple(np.array(
@@ -61,10 +57,6 @@ class BezierSurface(GraphicObject):
                     edges.append((grid[j][i], grid[j + 1][i]))
 
         return edges
-
-    def draw(self, painter, vp_coords: list[Coordinate]) -> None:
-        for p1, p2 in self.visible_edges:
-            painter.drawLine(round(p1.x), round(p1.y), round(p2.x), round(p2.y))
 
     @property
     def visible_edges(self) -> list[list[Coordinate]]:
