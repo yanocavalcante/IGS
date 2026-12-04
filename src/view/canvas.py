@@ -15,7 +15,7 @@ class Canvas(QWidget):
     def __init__(self, controller) -> None:
         super().__init__()
         self.__controller = controller
-        self.__framebuffer: FrameBuffer | None = None
+        self.__framebuffer = FrameBuffer(self.width(), self.height())
         self.__orientation_labels: list[tuple[int, int, str]] = []
 
     def paintEvent(self, event) -> None:
@@ -42,7 +42,7 @@ class Canvas(QWidget):
 
     def resizeEvent(self, event) -> None:
         self.__controller.resize_viewport(self.width(), self.height())
-        self.__framebuffer = None
+        self.__ensure_framebuffer()
         super().resizeEvent(event)
 
     def draw_frame(self):
@@ -80,21 +80,13 @@ class Canvas(QWidget):
             )
             self.__orientation_labels.append((round(end_x + 3), round(end_y - 3), label))
 
-    def __ensure_framebuffer(self) -> None:
+    def __ensure_framebuffer(self):
         if self.__framebuffer is None or self.__framebuffer.width != self.width() or self.__framebuffer.height != self.height():
             self.__framebuffer = FrameBuffer(self.width(), self.height())
 
-    def __draw_object(self, obj, vp_coords: list[Coordinate],
-                      clip_rect: tuple[int, int, int, int]) -> None:
+    def __draw_object(self, obj, vp_coords: list[Coordinate], clip_rect: tuple[int, int, int, int]) -> None:
         color = obj.color
-        if isinstance(obj, Point):
-            if vp_coords:
-                p = vp_coords[0]
-                self.__framebuffer.draw_pixel(round(p.x), round(p.y), color, z=p.z, clip_rect=clip_rect)
-            return
-        if isinstance(obj, Wireframe):
-            self.__framebuffer.draw_polygon(vp_coords, color, fill=obj.filled, clip_rect=clip_rect)
-            return
+
         if isinstance(obj, Object3D):
             if obj.visible_faces:
                 base_color = color
@@ -109,17 +101,18 @@ class Canvas(QWidget):
                 else:
                     light_dir = (0.37904902, 0.53066863, 0.75809804)
                 for face, normals in obj.visible_faces:
-                    self.__framebuffer.draw_phong_polygon(
-                        face, normals, base_color, ambient, diffuse, specular,
-                        light_dir=light_dir, clip_rect=clip_rect
-                    )
+                    self.__framebuffer.draw_phong_polygon(face, normals, base_color, ambient, diffuse, specular, light_dir=light_dir, clip_rect=clip_rect)
+
                 return
             for start, end in obj.visible_edges:
                 self.__framebuffer.draw_line(start, end, color, clip_rect=clip_rect)
+
             return
+        
         if isinstance(obj, (BezierSurface, BSplineSurface)):
             for start, end in obj.visible_edges:
                 self.__framebuffer.draw_line(start, end, color, clip_rect=clip_rect)
+                
             return
         for start, end in zip(vp_coords, vp_coords[1:]):
             self.__framebuffer.draw_line(start, end, color, clip_rect=clip_rect)
