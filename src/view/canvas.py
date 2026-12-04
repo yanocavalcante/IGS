@@ -5,10 +5,6 @@ from core.coordinate import Coordinate
 from core.framebuffer import FrameBuffer
 from core.projection import Projection
 from models.object_3d import Object3D
-from models.bezier_surface import BezierSurface
-from models.bspline_surface import BSplineSurface
-from models.point import Point
-from models.wireframe import Wireframe
 
 
 class Canvas(QWidget):
@@ -28,8 +24,8 @@ class Canvas(QWidget):
             round(viewport.xvpmax), round(viewport.yvpmax),
         )
 
-        for obj, vp_coords in self.__controller.get_drawable_objects():
-            self.__draw_object(obj, vp_coords, clip_rect)
+        for obj in self.__controller.get_drawable_objects():
+            self.__draw_object(obj, clip_rect)
 
         self.draw_frame()
         self.draw_orientation_reference()
@@ -51,7 +47,8 @@ class Canvas(QWidget):
             Coordinate(viewport.xvpmin, viewport.yvpmin), Coordinate(viewport.xvpmax, viewport.yvpmin),
             Coordinate(viewport.xvpmax, viewport.yvpmax), Coordinate(viewport.xvpmin, viewport.yvpmax),
         )
-        self.__framebuffer.draw_polygon(list(corners), QColor(255, 0, 0), fill=False, use_zbuffer=False)
+        for start, end in zip(corners, corners[1:] + corners[:1]):
+            self.__framebuffer.draw_line(start, end, QColor(255, 0, 0), use_zbuffer=False)
 
     def draw_orientation_reference(self) -> None:
         """Draws the world axes projected by the current camera orientation. Implemented using Generative AI"""
@@ -81,38 +78,28 @@ class Canvas(QWidget):
             self.__orientation_labels.append((round(end_x + 3), round(end_y - 3), label))
 
     def __ensure_framebuffer(self):
-        if self.__framebuffer is None or self.__framebuffer.width != self.width() or self.__framebuffer.height != self.height():
+        if self.__framebuffer.width != self.width() or self.__framebuffer.height != self.height():
             self.__framebuffer = FrameBuffer(self.width(), self.height())
 
-    def __draw_object(self, obj, vp_coords: list[Coordinate], clip_rect: tuple[int, int, int, int]) -> None:
+    def __draw_object(self, obj, clip_rect: tuple[int, int, int, int]) -> None:
         color = obj.color
 
-        if isinstance(obj, Object3D):
-            if obj.visible_faces:
-                base_color = color
-                ambient = self.__controller.ambient_intensity
-                diffuse = self.__controller.diffuse_intensity
-                specular = self.__controller.specular_intensity
-                if self.__controller.world_light:
-                    world_up = Coordinate(0.0, 1.0, 0.0)
-                    view_up = Projection.view_space(world_up, self.__controller.window)
-                    n = float((view_up[0]**2 + view_up[1]**2 + view_up[2]**2) ** 0.5)
-                    light_dir = (float(view_up[0]/n), float(view_up[1]/n), float(view_up[2]/n))
-                else:
-                    light_dir = (0.37904902, 0.53066863, 0.75809804)
-                for face, normals in obj.visible_faces:
-                    self.__framebuffer.draw_phong_polygon(face, normals, base_color, ambient, diffuse, specular, light_dir=light_dir, clip_rect=clip_rect)
-
-                return
-            for start, end in obj.visible_edges:
-                self.__framebuffer.draw_line(start, end, color, clip_rect=clip_rect)
+        if isinstance(obj, Object3D) and obj.visible_faces:
+            base_color = color
+            ambient = self.__controller.ambient_intensity
+            diffuse = self.__controller.diffuse_intensity
+            specular = self.__controller.specular_intensity
+            if self.__controller.world_light:
+                world_up = Coordinate(0.0, 1.0, 0.0)
+                view_up = Projection.view_space(world_up, self.__controller.window)
+                n = float((view_up[0]**2 + view_up[1]**2 + view_up[2]**2) ** 0.5)
+                light_dir = (float(view_up[0]/n), float(view_up[1]/n), float(view_up[2]/n))
+            else:
+                light_dir = (0.37904902, 0.53066863, 0.75809804)
+            for face, normals in obj.visible_faces:
+                self.__framebuffer.draw_phong_polygon(face, normals, base_color, ambient, diffuse, specular, light_dir=light_dir, clip_rect=clip_rect)
 
             return
-        
-        if isinstance(obj, (BezierSurface, BSplineSurface)):
-            for start, end in obj.visible_edges:
-                self.__framebuffer.draw_line(start, end, color, clip_rect=clip_rect)
-                
-            return
-        for start, end in zip(vp_coords, vp_coords[1:]):
+
+        for start, end in obj.visible_edges:
             self.__framebuffer.draw_line(start, end, color, clip_rect=clip_rect)
