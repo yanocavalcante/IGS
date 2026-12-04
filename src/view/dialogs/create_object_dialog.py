@@ -9,21 +9,11 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtGui import QColor
 
-from view.dialogs.line_dialog import LineDialog
-from view.dialogs.point_dialog import PointDialog
-from view.dialogs.wireframe_dialog import WireframeDialog
-from view.dialogs.curve_dialog import CurveDialog
-from view.dialogs.bspline_dialog import BSplineDialog
 from view.dialogs.object_3d_dialog import Object3DDialog
 from view.dialogs.bezier_surface_dialog import BezierSurfaceDialog
 from view.dialogs.bspline_surface_dialog import BSplineSurfaceDialog
 
 _COORD_DIALOGS = {
-    "Point": PointDialog,
-    "Line": LineDialog,
-    "Wireframe": WireframeDialog,
-    "Curve": CurveDialog,
-    "B-Spline": BSplineDialog,
     "3D Object": Object3DDialog,
     "Bézier Surface": BezierSurfaceDialog,
     "B-Spline Surface": BSplineSurfaceDialog,
@@ -66,7 +56,6 @@ class CreateObjectDialog(QDialog):
         layout.addLayout(form)
         layout.addWidget(buttons)
 
-        self.__result: dict | None = None
 
     def get_object_dict(self) -> dict | None:
         if self.exec() != QDialog.DialogCode.Accepted:

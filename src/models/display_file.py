@@ -31,9 +31,6 @@ class DisplayFile:
     def get_by_id(self, obj_id: int) -> GraphicObject | None:
         return next((obj for obj in self.__objects if obj.id == obj_id), None)
 
-    def get_by_name(self, name: str) -> GraphicObject | None:
-        return next((obj for obj in self.__objects if obj.name == name), None)
-
     @property
     def objects(self) -> list[GraphicObject]:
         return self.__objects

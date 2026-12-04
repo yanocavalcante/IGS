@@ -11,7 +11,6 @@ class GraphicObject(ABC):
         self.__id = id
         self.__type = type
         self.__coords = coords
-        self.__norm_coords = coords
         self.__color = QColor(255, 0, 0)
 
     @property
@@ -35,36 +34,12 @@ class GraphicObject(ABC):
         self.__coords = coords
 
     @property
-    def norm_coords(self) -> list[Coordinate]:
-        return self.__norm_coords
-
-    @norm_coords.setter
-    def norm_coords(self, norm_coords):
-        self.__norm_coords = norm_coords
-
-    @property
     def color(self) -> QColor:
         return self.__color
 
     @color.setter
     def color(self, color: QColor) -> None:
         self.__color = QColor(color)
-
-    @abstractmethod
-    def draw(self, painter, vp_coords: list[Coordinate]) -> None:
-        ...
-
-    def center(self):
-        sumX = 0
-        sumY = 0
-        for coord in self.coords:
-            sumX += coord.x
-            sumY += coord.y
-
-        cx = sumX / len(self.coords)
-        cy = sumY / len(self.coords)
-
-        return cx, cy
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(id={self.__id}, name={self.__name!r})"
