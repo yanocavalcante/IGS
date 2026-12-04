@@ -76,22 +76,6 @@ class FrameBuffer:
                 y0 += step_y
             z += z_step
 
-    def draw_polygon(self, points, color: QColor, fill: bool = True, use_zbuffer: bool = True, draw_edges: bool = True, clip_rect: tuple[int, int, int, int] | None = None) -> None:
-        if len(points) < 2:
-            return
-        
-        if fill and len(points) >= 3:
-            self.__fill_polygon_scanlines(points, color, clip_rect=clip_rect)
-
-        if not draw_edges:
-            return
-        
-        for start, end in zip(points, points[1:]):
-            self.draw_line(start, end, color, use_zbuffer=use_zbuffer, clip_rect=clip_rect)
-
-        if len(points) >= 3:
-            self.draw_line(points[-1], points[0], color, use_zbuffer=use_zbuffer, clip_rect=clip_rect)
-
     def draw_phong_polygon(
         self,
         points,
@@ -147,12 +131,15 @@ class FrameBuffer:
                     continue
 
                 span_dx = right_x - left_x
-                # Shift depth from the exact edge to the first pixel after clipping.
+                # Eq. 10.4: adjusts the edge depth to the first pixel after clipping:
+                # z_start = z_left + (x_start - x_left) * delta_z.
                 z_start = left_z - (left_x - start_x) * z_horizontal_increment
                 count = end_x - start_x + 1
 
                 # Process longer spans in NumPy, shading only pixels that pass the Z test.
                 offsets = np.arange(count, dtype=float)
+                # Eq. 10.3: vectorizes the horizontal recurrence z_next = z + delta_z,
+                # where delta_z = -normal_x / normal_z, for all pixels in the span.
                 zs = z_start + offsets * z_horizontal_increment
                 z_slice = z_row[start_x:end_x + 1]
                 mask = zs <= z_slice
@@ -205,15 +192,11 @@ class FrameBuffer:
                 continue
 
             start_y, end_y = height - start.y, height - end.y
-            if normals is not None:
-                start_n, end_n = normals[i], normals[nxt]
-                if start_y < end_y:
-                    start, end = end, start
-                    start_y, end_y = end_y, start_y
-                    start_n, end_n = end_n, start_n
-            elif start_y < end_y:
+            start_n, end_n = normals[i], normals[nxt]
+            if start_y < end_y:
                 start, end = end, start
                 start_y, end_y = end_y, start_y
+                start_n, end_n = end_n, start_n
 
             delta_y = start_y - end_y
             x_increment = (end.x - start.x) / delta_y
@@ -225,63 +208,27 @@ class FrameBuffer:
             x = start.x + offset * x_increment
             z = start.z + offset * z_increment
 
-            if normals is not None:
-                nx_inc = float(end_n[0] - start_n[0]) / delta_y
-                ny_inc = float(end_n[1] - start_n[1]) / delta_y
-                nz_inc = float(end_n[2] - start_n[2]) / delta_y
-                nx = float(start_n[0]) + offset * nx_inc
-                ny = float(start_n[1]) + offset * ny_inc
-                nz = float(start_n[2]) + offset * nz_inc
-                while scan_y > end_y:
-                    screen_y = height - scan_y
-                    if screen_y > max_y:
-                        break
-                    if screen_y >= min_y:
-                        scanlines.setdefault(screen_y, []).append((x, z, nx, ny, nz))
-                    x += x_increment
-                    z += z_increment
-                    nx += nx_inc
-                    ny += ny_inc
-                    nz += nz_inc
-                    scan_y -= 1
-            else:
-                while scan_y > end_y:
-                    screen_y = height - scan_y
-                    if screen_y > max_y:
-                        break
-                    if screen_y >= min_y:
-                        scanlines.setdefault(screen_y, []).append((x, z))
-                    # Eq. 10.2: advances the edge tracker to the next lower scanline.
-                    x += x_increment
-                    z += z_increment
-                    scan_y -= 1
+            nx_inc = float(end_n[0] - start_n[0]) / delta_y
+            ny_inc = float(end_n[1] - start_n[1]) / delta_y
+            nz_inc = float(end_n[2] - start_n[2]) / delta_y
+            nx = float(start_n[0]) + offset * nx_inc
+            ny = float(start_n[1]) + offset * ny_inc
+            nz = float(start_n[2]) + offset * nz_inc
+            while scan_y > end_y:
+                screen_y = height - scan_y
+                if screen_y > max_y:
+                    break
+                if screen_y >= min_y:
+                    scanlines.setdefault(screen_y, []).append((x, z, nx, ny, nz))
+                # Eq. 10.2: advances the edge intersection (x, z) by one scanline.
+                # The normal components below advance along the same edge for Phong.
+                x += x_increment
+                z += z_increment
+                nx += nx_inc
+                ny += ny_inc
+                nz += nz_inc
+                scan_y -= 1
         return scanlines
-
-    def __fill_polygon_scanlines(self, points, color: QColor,
-                                 clip_rect: tuple[int, int, int, int] | None = None) -> None:
-        min_x, min_y, max_x, max_y = self.__bounds(clip_rect)
-        scanlines = self.__collect_scanlines(points, None, min_y, max_y)
-        z_horizontal_increment = self.__horizontal_z_increment(points)
-        bgra = (color.blue(), color.green(), color.red(), 255)
-
-        for screen_y, intersections in scanlines.items():
-            intersections.sort(key=lambda intersection: intersection[0])
-            z_row = self.__zbuffer[screen_y]
-            color_row = self.__color_buffer[screen_y]
-            for (left_x, left_z), (right_x, _) in zip(intersections[::2], intersections[1::2]):
-                start_x = max(min_x, floor(left_x))
-                end_x = min(max_x, floor(right_x))
-                if start_x > end_x:
-                    continue
-
-                # Eq. 10.4: adjusts the edge z to the first visible pixel of the scanline.
-                z = left_z - (left_x - start_x) * z_horizontal_increment
-                for x in range(start_x, end_x + 1):
-                    if z <= z_row[x]:
-                        z_row[x] = z
-                        color_row[x] = bgra
-                    # Eq. 10.3: increments z between horizontally adjacent pixels.
-                    z += z_horizontal_increment
 
     @staticmethod
     def __horizontal_z_increment(points) -> float:
