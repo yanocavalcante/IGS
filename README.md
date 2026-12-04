@@ -4,6 +4,8 @@ Sistema Gráfico Interativo estendido, desenvolvido a partir de linguagem **Pyth
 
 Para objetos tridimensionais com faces, o sistema oferece sombreamento com base no Modelo de Iluminação de Phong por pixel e usa um *Z-buffer* para tratar a profundidade. A interface permite ajustar as componentes ambiente, difusa e especular da iluminação e alternar entre luz vinculada à câmera ou ao mundo (teto ou *Headlamp*).
 
+![Viewing red teapot and other models with Phong Shading on IGS.](assets/teapot.png)
+
 ## Funcionalidades
 
 - Criação de pontos, linhas, *wireframes*, curvas Bézier e B-Spline, objetos 3D e superfícies Bézier e B-Spline.
