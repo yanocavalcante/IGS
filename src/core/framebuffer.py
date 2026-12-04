@@ -5,14 +5,14 @@ from PyQt6.QtGui import QColor, QImage
 
 
 class FrameBuffer:
-    def __init__(self, width: int, height: int, background: QColor | None = None) -> None:
+    def __init__(self, width: int, height: int) -> None:
         w, h = max(1, width), max(1, height)
         self.__color_buffer = np.empty((h, w, 4), dtype=np.uint8)
-        self.__image = QImage(
-            self.__color_buffer.data, w, h, w * 4, QImage.Format.Format_RGB32
-        )
+        self.__image = QImage(self.__color_buffer.data,  # type: ignore[arg-type]
+            w, h, w * 4,
+            QImage.Format.Format_RGB32)
         self.__zbuffer = np.full((h, w), np.inf, dtype=float)
-        self.clear(background or QColor(200, 200, 200))
+        self.clear(QColor(200, 200, 200))
 
     @property
     def image(self) -> QImage:
@@ -34,12 +34,7 @@ class FrameBuffer:
         self.__color_buffer[:] = (color.blue(), color.green(), color.red(), 255)
         self.__zbuffer.fill(np.inf)
 
-    def draw_pixel(self, x: int, y: int, color: QColor, z: float | None = None,
-                   clip_rect: tuple[int, int, int, int] | None = None) -> None:
-        self.__write_pixel(x, y, (color.blue(), color.green(), color.red(), 255), z, clip_rect)
-
-    def __write_pixel(self, x: int, y: int, bgra: tuple[int, int, int, int], z: float | None,
-                      clip_rect: tuple[int, int, int, int] | None = None) -> None:
+    def __write_pixel(self, x: int, y: int, bgra: tuple[int, int, int, int], z: float | None, clip_rect: tuple[int, int, int, int] | None = None) -> None:
         min_x, min_y, max_x, max_y = self.__bounds(clip_rect)
         if min_x <= x <= max_x and min_y <= y <= max_y:
             if z is None or z <= self.__zbuffer[y, x]:
@@ -81,22 +76,19 @@ class FrameBuffer:
                 y0 += step_y
             z += z_step
 
-    def draw_aligned_trapezoid(self, top_left, top_right, bottom_left, bottom_right, color: QColor) -> None:
-        if top_left.y != top_right.y or bottom_left.y != bottom_right.y:
-            raise ValueError("An aligned trapezoid needs horizontal bases.")
-        self.__fill_polygon_scanlines([top_left, top_right, bottom_right, bottom_left], color)
-
-    def draw_polygon(self, points, color: QColor, fill: bool = True, use_zbuffer: bool = True,
-                     draw_edges: bool = True, clip_rect: tuple[int, int, int, int] | None = None) -> None:
+    def draw_polygon(self, points, color: QColor, fill: bool = True, use_zbuffer: bool = True, draw_edges: bool = True, clip_rect: tuple[int, int, int, int] | None = None) -> None:
         if len(points) < 2:
             return
+        
         if fill and len(points) >= 3:
             self.__fill_polygon_scanlines(points, color, clip_rect=clip_rect)
 
         if not draw_edges:
             return
+        
         for start, end in zip(points, points[1:]):
             self.draw_line(start, end, color, use_zbuffer=use_zbuffer, clip_rect=clip_rect)
+
         if len(points) >= 3:
             self.draw_line(points[-1], points[0], color, use_zbuffer=use_zbuffer, clip_rect=clip_rect)
 
@@ -114,6 +106,7 @@ class FrameBuffer:
         clip_rect: tuple[int, int, int, int] | None = None,
     ) -> None:
         """Rasterizes a polygon with Z-buffering and per-pixel Phong shading."""
+        
         if len(points) < 3:
             return
 
@@ -125,24 +118,31 @@ class FrameBuffer:
         # Unit light and view vectors make dot products depend only on direction.
         lx, ly, lz = light_dir
         l_len = (lx * lx + ly * ly + lz * lz) ** 0.5
+
         if l_len > 1e-12:
             lx, ly, lz = lx / l_len, ly / l_len, lz / l_len
+
         vx, vy, vz = view_dir
         v_len = (vx * vx + vy * vy + vz * vz) ** 0.5
+
         if v_len > 1e-12:
             vx, vy, vz = vx / v_len, vy / v_len, vz / v_len
+
         base_r, base_g, base_b = base_color.red(), base_color.green(), base_color.blue()
 
         for screen_y, intersections in scanlines.items():
             # Sorted intersection pairs delimit the interior spans of this row.
             intersections.sort(key=lambda intersection: intersection[0])
+
             z_row = self.__zbuffer[screen_y]
             color_row = self.__color_buffer[screen_y]
+
             for left, right in zip(intersections[::2], intersections[1::2]):
                 left_x, left_z, left_nx, left_ny, left_nz = left
                 right_x, _, right_nx, right_ny, right_nz = right
                 start_x = max(min_x, floor(left_x))
                 end_x = min(max_x, floor(right_x))
+
                 if start_x > end_x:
                     continue
 
@@ -151,79 +151,48 @@ class FrameBuffer:
                 z_start = left_z - (left_x - start_x) * z_horizontal_increment
                 count = end_x - start_x + 1
 
-                if count > 4:
-                    # Process longer spans in NumPy, shading only pixels that pass the Z test.
-                    offsets = np.arange(count, dtype=float)
-                    zs = z_start + offsets * z_horizontal_increment
-                    z_slice = z_row[start_x:end_x + 1]
-                    mask = zs <= z_slice
-                    if not mask.any():
-                        continue
-                    z_slice[mask] = zs[mask]
+                # Process longer spans in NumPy, shading only pixels that pass the Z test.
+                offsets = np.arange(count, dtype=float)
+                zs = z_start + offsets * z_horizontal_increment
+                z_slice = z_row[start_x:end_x + 1]
+                mask = zs <= z_slice
+                if not mask.any():
+                    continue
+                z_slice[mask] = zs[mask]
 
-                    if span_dx > 1e-9:
-                        ts = np.clip((start_x + offsets[mask] - left_x) / span_dx, 0.0, 1.0)
-                    else:
-                        ts = 0.0
-                    nx = left_nx + ts * (right_nx - left_nx)
-                    ny = left_ny + ts * (right_ny - left_ny)
-                    nz = left_nz + ts * (right_nz - left_nz)
-                    # Interpolated normals must be normalized again before lighting.
-                    inv_len = 1.0 / np.sqrt(np.maximum(nx * nx + ny * ny + nz * nz, 1e-18))
-                    nx *= inv_len
-                    ny *= inv_len
-                    nz *= inv_len
-
-                    ndotl = np.maximum(0.0, nx * lx + ny * ly + nz * lz)
-                    # Phong uses R = 2(N·L)N - L; shininess controls the highlight width.
-                    rdotv = np.maximum(
-                        0.0,
-                        (2.0 * ndotl * nx - lx) * vx
-                        + (2.0 * ndotl * ny - ly) * vy
-                        + (2.0 * ndotl * nz - lz) * vz,
-                    )
-                    spec = np.where(ndotl > 0.0, rdotv ** shininess, 0.0) * specular
-                    diff = ambient + diffuse * ndotl
-
-                    # Ambient and diffuse tint the base color; specular adds white in BGRA order.
-                    vis_colors = np.empty((int(mask.sum()), 4), dtype=np.uint8)
-                    vis_colors[:, 0] = np.clip(base_b * diff + 255.0 * spec, 0.0, 255.0)
-                    vis_colors[:, 1] = np.clip(base_g * diff + 255.0 * spec, 0.0, 255.0)
-                    vis_colors[:, 2] = np.clip(base_r * diff + 255.0 * spec, 0.0, 255.0)
-                    vis_colors[:, 3] = 255
-                    color_row[start_x:end_x + 1][mask] = vis_colors
+                if span_dx > 1e-9:
+                    ts = np.clip((start_x + offsets[mask] - left_x) / span_dx, 0.0, 1.0)
                 else:
-                    # Short spans use the same lighting per pixel, avoiding array setup overhead.
-                    z = z_start
-                    for x in range(start_x, end_x + 1):
-                        if z <= z_row[x]:
-                            z_row[x] = z
-                            t = min(1.0, max(0.0, (x - left_x) / span_dx)) if span_dx > 1e-9 else 0.0
-                            nx = left_nx + t * (right_nx - left_nx)
-                            ny = left_ny + t * (right_ny - left_ny)
-                            nz = left_nz + t * (right_nz - left_nz)
-                            n_len = (nx * nx + ny * ny + nz * nz) ** 0.5
-                            if n_len > 1e-9:
-                                nx, ny, nz = nx / n_len, ny / n_len, nz / n_len
-                            ndotl = max(0.0, nx * lx + ny * ly + nz * lz)
-                            if ndotl > 0.0:
-                                rdotv = max(
-                                    0.0,
-                                    (2.0 * ndotl * nx - lx) * vx
-                                    + (2.0 * ndotl * ny - ly) * vy
-                                    + (2.0 * ndotl * nz - lz) * vz,
-                                )
-                                spec = specular * (rdotv ** shininess)
-                            else:
-                                spec = 0.0
-                            diff = ambient + diffuse * ndotl
-                            color_row[x] = (
-                                min(255, int(base_b * diff + 255.0 * spec)),
-                                min(255, int(base_g * diff + 255.0 * spec)),
-                                min(255, int(base_r * diff + 255.0 * spec)),
-                                255,
-                            )
-                        z += z_horizontal_increment
+                    ts = 0.0
+                nx = left_nx + ts * (right_nx - left_nx)
+                ny = left_ny + ts * (right_ny - left_ny)
+                nz = left_nz + ts * (right_nz - left_nz)
+
+                # Interpolated normals must be normalized again before lighting.
+                inv_len = 1.0 / np.sqrt(np.maximum(nx * nx + ny * ny + nz * nz, 1e-18))
+                nx *= inv_len
+                ny *= inv_len
+                nz *= inv_len
+
+                ndotl = np.maximum(0.0, nx * lx + ny * ly + nz * lz)
+
+                # Phong uses R = 2(N·L)N - L; shininess controls the highlight width.
+                rdotv = np.maximum(
+                    0.0,
+                    (2.0 * ndotl * nx - lx) * vx
+                    + (2.0 * ndotl * ny - ly) * vy
+                    + (2.0 * ndotl * nz - lz) * vz,
+                )
+                spec = np.where(ndotl > 0.0, rdotv ** shininess, 0.0) * specular
+                diff = ambient + diffuse * ndotl
+
+                # Ambient and diffuse tint the base color; specular adds white in BGRA order.
+                vis_colors = np.empty((int(mask.sum()), 4), dtype=np.uint8)
+                vis_colors[:, 0] = np.clip(base_b * diff + 255.0 * spec, 0.0, 255.0)
+                vis_colors[:, 1] = np.clip(base_g * diff + 255.0 * spec, 0.0, 255.0)
+                vis_colors[:, 2] = np.clip(base_r * diff + 255.0 * spec, 0.0, 255.0)
+                vis_colors[:, 3] = 255
+                color_row[start_x:end_x + 1][mask] = vis_colors
 
     def __collect_scanlines(self, points, normals, min_y: int, max_y: int) -> dict[int, list[tuple]]:
         scanlines: dict[int, list[tuple]] = {}
